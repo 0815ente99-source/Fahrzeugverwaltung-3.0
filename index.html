@@ -826,10 +826,6 @@ function render(){
     (v.fuelLogs||[]).forEach(r=>costs+=num(r.price));
     (v.tires||[]).forEach(r=>costs+=num(r.cost));
     if(['danger','warn'].includes(maintenanceState(v).level))maintenanceDue++;
-    if(v.tuv){
-      const d=new Date(v.tuv+"T00:00:00"), days=(d-now)/86400000;
-      if(days<0) overdue++; else if(days<=60) upcoming++;
-    }
     (v.reminders||[]).forEach(r=>{
       if(!r.done){
         const d=new Date(r.date+"T00:00:00");
@@ -837,7 +833,7 @@ function render(){
       }
     });
   });
-  const appointmentDates=[];db.vehicles.forEach(v=>{if(v.tuv)appointmentDates.push(v.tuv);(v.reminders||[]).filter(r=>!r.done&&r.date).forEach(r=>appointmentDates.push(r.date));});const appointmentDeltas=appointmentDates.map(date=>Math.floor((new Date(date+'T12:00:00').getTime()-new Date(localDateKey()+'T12:00:00').getTime())/86400000));const appointmentClass=appointmentDeltas.some(d=>d<0)?'term-red':appointmentDeltas.some(d=>d===0)?'term-orange':appointmentDeltas.some(d=>d<=5)?'term-yellow':appointmentDeltas.length?'term-green':'';
+  const appointmentDates=[];db.vehicles.forEach(v=>(v.reminders||[]).filter(r=>!r.done&&r.date).forEach(r=>appointmentDates.push(r.date)));const appointmentDeltas=appointmentDates.map(date=>Math.floor((new Date(date+'T12:00:00').getTime()-new Date(localDateKey()+'T12:00:00').getTime())/86400000));const appointmentClass=appointmentDeltas.some(d=>d<0)?'term-red':appointmentDeltas.some(d=>d===0)?'term-orange':appointmentDeltas.some(d=>d<=5)?'term-yellow':appointmentDeltas.length?'term-green':'';
   document.getElementById('dashboard').innerHTML=`
     <div class="stat-grid">
       <div class="stat"><span>Fahrzeuge</span><b>${db.vehicles.length}</b></div>
@@ -963,6 +959,56 @@ function syncAutomaticServiceAppointments(){
   return changed;
 }
 
+// TÜV ist eine Fahrzeug-Stamminformation und wird als synchronisierter Termin
+// in derselben Erinnerungs-Liste geführt, die Terminübersicht und Benachrichtigungen verwenden.
+function syncAutomaticTuvAppointments(){
+  let changed=false;
+  for(const v of (db.vehicles||[])){
+    v.reminders=v.reminders||[];
+    const generated=v.reminders.filter(r=>r&&r.autoTuvReminder===true);
+    const validDate=typeof v.tuv==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.tuv);
+    if(!validDate){
+      if(generated.length){
+        v.reminders=v.reminders.filter(r=>!(r&&r.autoTuvReminder===true));
+        changed=true;
+      }
+      continue;
+    }
+    let reminder=generated[0]||v.reminders.find(r=>
+      r&&!r.autoTuvReminder&&r.date===v.tuv&&/t[üu]v|hauptuntersuchung|\bhu\b/i.test(String(r.title||'')+' '+String(r.note||''))
+    );
+    if(!reminder){
+      reminder={title:'TÜV / Hauptuntersuchung',date:v.tuv,note:'Automatisch aus dem TÜV-Datum der Fahrzeugdaten übernommen.',leadDays:0,done:false,autoTuvReminder:true};
+      v.reminders.push(reminder);
+      changed=true;
+    }else{
+      if(reminder.autoTuvReminder!==true){reminder.autoTuvReminder=true;changed=true;}
+      if(reminder.date!==v.tuv){
+        reminder.date=v.tuv;
+        reminder.done=false;
+        changed=true;
+      }
+      if(!reminder.title){reminder.title='TÜV / Hauptuntersuchung';changed=true;}
+      if(!reminder.note){reminder.note='Automatisch aus dem TÜV-Datum der Fahrzeugdaten übernommen.';changed=true;}
+      if(reminder.leadDays==null){reminder.leadDays=0;changed=true;}
+    }
+    // Doppelte, früher automatisch erzeugte TÜV-Termine bereinigen.
+    if(generated.length>1){
+      let kept=false;
+      v.reminders=v.reminders.filter(r=>{
+        if(!r||r.autoTuvReminder!==true)return true;
+        if(!kept&&r===reminder){kept=true;return true;}
+        if(!kept){kept=true;reminder=r;return true;}
+        changed=true;return false;
+      });
+    }
+  }
+  return changed;
+}
+function firstRegistrationValue(v){
+  return v.firstRegistration||v.firstRegistrationDate||v.registrationDate||v.ez||'';
+}
+
 function renderDetail(){
   if(!current)return;
   document.getElementById('home').classList.add('hidden');
@@ -971,6 +1017,9 @@ function renderDetail(){
 
   const v=current, repairs=v.repairs||[], photos=v.photos||[], docs=v.documents||[], reminders=v.reminders||[];
   const total=repairs.reduce((sum,r)=>sum+(Number(String(r.cost||0).replace(',','.'))||0),0);
+  const monthlyAverage=calculatedMonthlyKm(v)??(Number(v.monthlyKm)>0?Number(v.monthlyKm):null);
+  const estimatedKm=(v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km)))?estimatedCurrentKm(v):null;
+  const firstRegistration=firstRegistrationValue(v);
 
   document.getElementById('detailContent').innerHTML=`
   <div class="detail-head">
@@ -982,14 +1031,23 @@ function renderDetail(){
   </div>
 
   <div class="panel">
+    <b>Fahrzeugdaten</b>
+    <div class="row"><span>Bezeichnung</span><b>${esc(v.name||'–')}</b></div>
     <div class="row"><span>Fahrzeugtyp</span><b>${vehicleType(v)}</b></div>
-    ${v.power?`<div class="row"><span>Leistung</span><b>${esc(v.power)}</b></div>`:''}
-    ${v.displacement?`<div class="row"><span>Hubraum</span><b>${esc(v.displacement)}${String(v.displacement).match(/\s*(cm³|ccm|l)$/i)?'':' cm³'}</b></div>`:''}
-    ${v.fuelType?`<div class="row"><span>Kraftstoffart</span><b>${esc(v.fuelType)}</b></div>`:''}
-    <div class="row"><span>Kilometerstand</span><b>${v.km?Number(v.km).toLocaleString('de-DE')+' km':'–'}</b></div>
-    ${v.tuv?`<div class="row"><span>TÜV</span><b>${esc(v.tuv)}</b></div>`:''}
-    ${v.kba?`<div class="row"><span>KBA-Nummer</span><b>${esc(v.kba)}</b></div>`:''}
-    ${v.vin?`<div class="row"><span>FIN</span><b>${esc(v.vin)}</b></div>`:''}
+    <div class="row"><span>Kennzeichen</span><b>${esc(v.plate||'–')}</b></div>
+    <div class="row"><span>Marke / Modell</span><b>${esc(v.model||'–')}</b></div>
+    <div class="row"><span>Baujahr</span><b>${esc(v.year||'–')}</b></div>
+    <div class="row"><span>Erstzulassung</span><b>${firstRegistration?esc(formatDateDE(firstRegistration)):'–'}</b></div>
+    <div class="row"><span>Leistung</span><b>${esc(v.power||'–')}</b></div>
+    <div class="row"><span>Hubraum</span><b>${v.displacement?esc(v.displacement)+(String(v.displacement).match(/\s*(cm³|ccm|l)$/i)?'':' cm³'):'–'}</b></div>
+    <div class="row"><span>Kraftstoffart</span><b>${esc(v.fuelType||'–')}</b></div>
+    <div class="row"><span>Aktueller Kilometerstand</span><b>${v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km))?Number(v.km).toLocaleString('de-DE')+' km':'–'}</b></div>
+    <div class="row"><span>Durchschnittliche Monatsfahrleistung</span><b>${monthlyAverage!==null?Math.round(monthlyAverage).toLocaleString('de-DE')+' km/Monat':'Noch nicht berechenbar'}</b></div>
+    <div class="row"><span>Hochgerechneter Kilometerstand (Schätzung)</span><b>${estimatedKm!==null?estimatedKm.toLocaleString('de-DE')+' km':'–'}</b></div>
+    <div class="muted">Der hochgerechnete Wert ist eine Schätzung auf Basis des letzten gespeicherten Kilometerstands und der durchschnittlichen Monatsfahrleistung. Der tatsächliche Kilometerstand wird dadurch nicht verändert.</div>
+    <div class="row"><span>TÜV bis</span><b>${v.tuv?esc(formatDateDE(v.tuv)):'–'}</b></div>
+    <div class="row"><span>KBA-Nummer</span><b>${esc(v.kba||'–')}</b></div>
+    <div class="row"><span>FIN</span><b>${esc(v.vin||'–')}</b></div>
     <div class="row"><span>Gesamtkosten</span><b>${euro(total)}</b></div>
   </div>
   <div class="panel vehicle-note"><label for="vehicleNoteInput"><b>Notiz</b></label><textarea id="vehicleNoteInput" placeholder="Notiz zu diesem Fahrzeug …">${esc(v.note||'')}</textarea><button class="secondary" style="width:100%;margin-top:6px" onclick="saveVehicleNote()">Notiz speichern</button></div>
@@ -1298,7 +1356,7 @@ async function deleteKmEntry(index){
   if(await save())renderDetail();
 }
 function newVehicle(){
-  current={id:crypto.randomUUID?crypto.randomUUID():Date.now().toString()+Math.random(),type:'car',name:'',plate:'',model:'',power:'',displacement:'',fuelType:'',year:'',kba:'',vin:'',km:'',monthlyKm:'',kmReferenceDate:localDateKey(),tuv:'',note:'',titlePhoto:'',repairs:[],photos:[],documents:[],reminders:[],kmHistory:[],fuelLogs:[],tires:[],history:[],createdAt:new Date().toISOString()};
+  current={id:crypto.randomUUID?crypto.randomUUID():Date.now().toString()+Math.random(),type:'car',name:'',plate:'',model:'',power:'',displacement:'',fuelType:'',year:'',firstRegistration:'',kba:'',vin:'',km:'',monthlyKm:'',kmReferenceDate:localDateKey(),tuv:'',note:'',titlePhoto:'',repairs:[],photos:[],documents:[],reminders:[],kmHistory:[],fuelLogs:[],tires:[],history:[],createdAt:new Date().toISOString()};
   formVehicle('Neues Fahrzeug');
 }
 function editVehicle(){formVehicle('Fahrzeug bearbeiten');}
@@ -1317,6 +1375,7 @@ function formVehicle(title){
   <label>Hubraum (cm³)</label><input id="f_displacement" value="${esc(v.displacement||'')}" inputmode="decimal" placeholder="z. B. 1998">
   <label>Kraftstoffart</label><select id="f_fuelType"><option value="">Bitte auswählen</option>${['Benzin','Diesel','Elektro','Hybrid','Plug-in-Hybrid','Autogas (LPG)','Erdgas (CNG)','Wasserstoff','Sonstiges'].map(x=>`<option value="${x}" ${v.fuelType===x?'selected':''}>${x}</option>`).join('')}</select>
   <label>Baujahr</label><input id="f_year" value="${esc(v.year)}" inputmode="numeric">
+  <label>Erstzulassung</label><input id="f_firstRegistration" type="date" value="${esc(firstRegistrationValue(v))}">
   <label>KBA-Nummer (HSN / TSN)</label><input id="f_kba" value="${esc(v.kba||'')}" placeholder="z.B. 0603 / BQF">
   <label>FIN / VIN</label><input id="f_vin" value="${esc(v.vin)}">
   <label>Aktueller Kilometerstand</label><input id="f_km" value="${esc(v.km)}" inputmode="numeric">
@@ -1336,6 +1395,7 @@ async function saveVehicle(){
   v.displacement=document.getElementById('f_displacement').value.trim();
   v.fuelType=document.getElementById('f_fuelType').value;
   v.year=document.getElementById('f_year').value.trim();
+  v.firstRegistration=document.getElementById('f_firstRegistration').value;
   v.kba=document.getElementById('f_kba').value.trim();
   v.vin=document.getElementById('f_vin').value.trim();
   const previousKm=Number(v.km||0);
@@ -1349,6 +1409,7 @@ async function saveVehicle(){
     if(formOriginalKm!==String(v.km||'')){v.kmHistory=v.kmHistory||[];v.kmHistory.push({date:new Date().toISOString().slice(0,10),km:String(v.km||''),note:'Kilometerstand in Fahrzeugdaten geändert'});logHistory('Kilometerstand geändert',`${formOriginalKm||'–'} → ${v.km||'–'} km`);}
     else logHistory('Fahrzeugdaten geändert','Stammdaten gespeichert');
   }else{v.createdAt=new Date().toISOString();v.history=v.history||[];v.history.push({date:v.createdAt,action:'Fahrzeug angelegt',details:'Fahrzeug wurde erstellt'});db.vehicles.push(v);}
+  syncAutomaticTuvAppointments();
   if(await save()) openVehicle(v.id);
 }
 function addRepair(){
@@ -1889,7 +1950,7 @@ window.addEventListener('appinstalled',()=>{
   deferredInstallPrompt=null;
 });
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
-  navigator.serviceWorker.register('./sw.js?v=40', {updateViaCache:'none'}).catch(()=>{});
+  navigator.serviceWorker.register('./sw.js?v=41', {updateViaCache:'none'}).catch(()=>{});
 }
 // Android-Zurücktaste innerhalb der PWA abfangen: erst innerhalb der App zurückgehen,
 // auf der Startansicht bleiben statt die App durch den Zurück-Verlauf zu verlassen.
@@ -1914,7 +1975,7 @@ window.addEventListener('popstate',()=>{
   keepAppOpenOnBack();
 });
 document.getElementById('search').addEventListener('input',render);
-load().then(async()=>{if(syncAutomaticServiceAppointments())await save();if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();syncNotificationButton();render();if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}else{document.getElementById('appLock').classList.remove('hidden');}requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});checkAppointmentNotifications();setInterval(checkAppointmentNotifications,60000);}).catch(()=>{document.getElementById('appLock').classList.remove('hidden');document.body.classList.remove('booting');});
+load().then(async()=>{let migrated=syncAutomaticServiceAppointments();if(syncAutomaticTuvAppointments())migrated=true;if(migrated)await save();if(('Notification' in window)&&Notification.permission==='granted')registerBackgroundAppointmentCheck();syncNotificationButton();render();if(!appIsLocked){document.getElementById('appLock').classList.add('hidden');document.getElementById('logoutButton')?.classList.remove('hidden');}else{document.getElementById('appLock').classList.remove('hidden');}requestAnimationFrame(()=>{document.body.classList.remove('booting');if(!appIsLocked)animatePage('home');});checkAppointmentNotifications();setInterval(checkAppointmentNotifications,60000);}).catch(()=>{document.getElementById('appLock').classList.remove('hidden');document.body.classList.remove('booting');});
 </script>
 </body>
 </html>

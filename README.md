@@ -30,3 +30,12 @@ Hinweis: Ohne zusätzlichen Push-Dienst sind Erinnerungen bei vollständig gesch
 
 ## GitHub Pages
 Repository auf GitHub hochladen und unter **Settings → Pages** den Branch `main` und `/ (root)` aktivieren. Danach die erzeugte Pages-Adresse auf Android/Chrome öffnen und über **⋮ → App installieren** zum Startbildschirm hinzufügen.
+
+
+## Update v41 – TÜV-Termine und Fahrzeugdaten
+
+- TÜV-Daten werden beim Laden und Speichern als automatisch synchronisierter Termin in der bestehenden Erinnerungs-/Terminliste geführt.
+- Überfällige TÜV-Daten erscheinen damit in derselben Terminübersicht wie andere Erinnerungen; ein erledigter TÜV-Termin bleibt erledigt, bis sich das TÜV-Datum ändert.
+- Fahrzeugdetails zeigen jetzt auch Baujahr, Erstzulassung, Marke/Modell, Leistung, Hubraum, Kraftstoffart, Kennzeichen, KBA, FIN, TÜV, Monatsfahrleistung und einen klar als Schätzung markierten hochgerechneten Kilometerstand.
+- Erstzulassung kann in den Fahrzeug-Stammdaten bearbeitet werden.
+- App-Sperre und Hintergrundbenachrichtigungslogik wurden nicht verändert. Der Service-Worker-Cache wurde lediglich versioniert, damit die aktualisierte App-Datei geladen wird.

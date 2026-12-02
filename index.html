@@ -17,7 +17,7 @@
 :root[data-theme="dark"] button.secondary,:root[data-theme="dark"] .back{background:#2a3947;color:#e8eff5}
 :root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea,:root[data-theme="dark"] .search{background:#202c37;color:var(--text);border-color:#455361}
 :root[data-theme="dark"] .nav-tabs{background:#202c37}
-:root[data-theme="dark"] .nav-tabs button.active{background:#344656;color:#fff}
+:root[data-theme="dark"] .nav-tabs button{color:#d0dae3}\n:root[data-theme="dark"] .nav-tabs button.active{background:#344656;color:#fff}
 :root[data-theme="dark"] .calendar-event{background:#202c37;border-color:#3a4a58;border-left-color:#7599bb}
 :root[data-theme="dark"] .calendar-event-date{color:#b9d7f0}
 :root[data-theme="dark"] .vehicle-icon{background:#2a3947}
@@ -101,7 +101,7 @@ button:active{transform:scale(.98)}
 .quick-grid button span{display:block;font-size:20px;margin-bottom:2px}
 .quick-grid button small{font-size:12px}
 .nav-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;background:#e8edf1;border-radius:13px;padding:4px;margin:10px 0}
-.nav-tabs button{min-height:42px;padding:6px 2px;border-radius:10px;background:transparent;color:#56636e;font-size:10px;line-height:1.15}
+.nav-tabs button{min-height:44px;padding:6px 2px;border-radius:10px;background:transparent;color:#3f4d58;font-size:11px;font-weight:750;line-height:1.15;letter-spacing:.05px}
 .nav-tabs button.active{background:#fff;color:var(--blue);box-shadow:0 1px 4px #00000012}
 .tab{display:none}.tab.active{display:block}
 #detailContent>.panel{animation:softFade .18s ease-out both}
@@ -561,6 +561,7 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
   <div class="panel">
     <div class="row"><h2 id="vehicleActionsTitle" style="margin:0">Fahrzeugfunktionen</h2><button class="secondary" onclick="hideVehicleActions()" aria-label="Schließen">✕</button></div>
     <div class="actions" style="margin-top:12px">
+      <button class="secondary" onclick="hideVehicleActions();editVehicle()">✏️ Fahrzeugdaten bearbeiten</button>
       <button onclick="hideVehicleActions();addRepair()">🔧 Service</button>
       <button class="secondary" onclick="hideVehicleActions();addReminder()">🔔 Erinnerung</button>
       <button class="secondary" onclick="hideVehicleActions();addKmEntry()">📈 Kilometer</button>
@@ -1016,6 +1017,7 @@ function renderDetail(){
   animatePage('detail');
 
   const v=current, repairs=v.repairs||[], photos=v.photos||[], docs=v.documents||[], reminders=v.reminders||[];
+  const visibleReminders=reminders.map((r,i)=>({r,i})).filter(({r})=>!isBeyondTuvDisplayWindow(r,localDateKey()));
   const total=repairs.reduce((sum,r)=>sum+(Number(String(r.cost||0).replace(',','.'))||0),0);
   const monthlyAverage=calculatedMonthlyKm(v)??(Number(v.monthlyKm)>0?Number(v.monthlyKm):null);
   const estimatedKm=(v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km)))?estimatedCurrentKm(v):null;
@@ -1036,15 +1038,13 @@ function renderDetail(){
     <div class="row"><span>Fahrzeugtyp</span><b>${vehicleType(v)}</b></div>
     <div class="row"><span>Kennzeichen</span><b>${esc(v.plate||'–')}</b></div>
     <div class="row"><span>Marke / Modell</span><b>${esc(v.model||'–')}</b></div>
-    <div class="row"><span>Baujahr</span><b>${esc(v.year||'–')}</b></div>
-    <div class="row"><span>Erstzulassung</span><b>${firstRegistration?esc(formatDateDE(firstRegistration)):'–'}</b></div>
+    <div class="row"><span>Erstzulassung</span><b>${esc(v.year||'–')}</b></div>
     <div class="row"><span>Leistung</span><b>${esc(v.power||'–')}</b></div>
     <div class="row"><span>Hubraum</span><b>${v.displacement?esc(v.displacement)+(String(v.displacement).match(/\s*(cm³|ccm|l)$/i)?'':' cm³'):'–'}</b></div>
     <div class="row"><span>Kraftstoffart</span><b>${esc(v.fuelType||'–')}</b></div>
     <div class="row"><span>Aktueller Kilometerstand</span><b>${v.km!==''&&v.km!=null&&Number.isFinite(Number(v.km))?Number(v.km).toLocaleString('de-DE')+' km':'–'}</b></div>
     <div class="row"><span>Durchschnittliche Monatsfahrleistung</span><b>${monthlyAverage!==null?Math.round(monthlyAverage).toLocaleString('de-DE')+' km/Monat':'Noch nicht berechenbar'}</b></div>
     <div class="row"><span>Hochgerechneter Kilometerstand (Schätzung)</span><b>${estimatedKm!==null?estimatedKm.toLocaleString('de-DE')+' km':'–'}</b></div>
-    <div class="muted">Der hochgerechnete Wert ist eine Schätzung auf Basis des letzten gespeicherten Kilometerstands und der durchschnittlichen Monatsfahrleistung. Der tatsächliche Kilometerstand wird dadurch nicht verändert.</div>
     <div class="row"><span>TÜV bis</span><b>${v.tuv?esc(formatDateDE(v.tuv)):'–'}</b></div>
     <div class="row"><span>KBA-Nummer</span><b>${esc(v.kba||'–')}</b></div>
     <div class="row"><span>FIN</span><b>${esc(v.vin||'–')}</b></div>
@@ -1067,7 +1067,7 @@ function renderDetail(){
     ${serviceDueBanner(v)}
     <div class="panel"><b>🚦 Wartungsampel <button class="info-dot" aria-label="Information zur Wartungsampel" onclick="showInfoText(&quot;Wartungsampel&quot;,&quot;Berücksichtigt TÜV, offene Erinnerungen, Dokumentabläufe und erfasste Reifentiefe. Für automatische Wartungsintervalle bitte Erinnerungen anlegen.&quot;)">i</button></b><div class="status-line"><span class="dot ${maintenanceState(v).level==='ok'?'':maintenanceState(v).level}"></span><b>${esc(maintenanceState(v).label)}</b></div></div>
     <div class="panel"><b>Erinnerungen</b>
-      ${reminders.length?reminders.map((r,i)=>({r,i})).sort((a,b)=>String(a.r.date||'').localeCompare(String(b.r.date||''))).slice(0,5).map(({r,i})=>`
+      ${visibleReminders.length?visibleReminders.slice().sort((a,b)=>String(a.r.date||'').localeCompare(String(b.r.date||''))).slice(0,5).map(({r,i})=>`
         <div class="item">
           <div class="row"><b>${esc(r.title)}</b><span>${esc(r.date)}</span></div>
           <div class="muted">${r.done?'✓ Erledigt':'Offen'}${r.note?' · '+esc(r.note):''}${Number(r.leadDays)>0&&!r.done?' · Erinnerung '+esc(String(r.leadDays))+' Tage vorher':''}</div>
@@ -1077,7 +1077,7 @@ function renderDetail(){
             <button class="secondary" onclick="deleteReminder(${i})">Löschen</button>
           </div>
         </div>`).join(''):'<div class="empty">Keine Erinnerungen.</div>'}
-      ${reminders.length>5?`<div class="muted">Weitere Erinnerungen findest du unter „Mehr“.</div>`:''}
+      ${visibleReminders.length>5?`<div class="muted">Weitere Erinnerungen findest du unter „Mehr“.</div>`:''}
     </div>
     <div class="panel"><b>Letzte Serviceeinträge</b>
       ${repairs.length?repairs.map((r,i)=>({r,i})).sort((a,b)=>String(b.r.date||'').localeCompare(String(a.r.date||''))).slice(0,3).map(({r,i})=>`
@@ -1145,7 +1145,6 @@ function renderDetail(){
       <button class="secondary" style="width:100%;margin-top:8px" onclick="exportAllCSV()">⬇️ Gesamten Fuhrpark als CSV</button>
     </div>
     <div class="panel">
-      <button class="secondary" style="width:100%;margin-bottom:8px" onclick="editVehicle()">✏️ Fahrzeugdaten bearbeiten</button>
       <button class="secondary" style="width:100%;margin-bottom:8px" onclick="showStorageInfo()">💾 Speicher & Sicherung</button>
       <button class="dangerBtn" style="width:100%" onclick="deleteVehicle()">🗑 Fahrzeug löschen</button>
     </div>
@@ -1257,12 +1256,21 @@ function showAppointments(){
   animatePage('appointments');renderAppointments();syncNotificationButton();
 }
 function setAppointmentFilter(filter){appointmentFilter=filter;renderAppointments();}
+function isTuvAppointment(reminder){
+  return !!(reminder&&(reminder.autoTuvReminder===true||/t[üu]v|hauptuntersuchung|\\bhu\\b/i.test(String(reminder.title||'')+' '+String(reminder.note||''))));
+}
+function isBeyondTuvDisplayWindow(reminder,today){
+  if(!isTuvAppointment(reminder)||!reminder.date)return false;
+  const delta=Math.round((new Date(reminder.date+'T12:00:00').getTime()-new Date(today+'T12:00:00').getTime())/86400000);
+  return delta>14;
+}
 function renderAppointments(){
   const host=document.getElementById('appointmentList'); if(!host)return;
   const items=[];const today=localDateKey();
   db.vehicles.forEach(v=>(v.reminders||[]).forEach((r,i)=>items.push({v,r,i})));
   items.sort((a,b)=>String(a.r.date||'9999-99-99').localeCompare(String(b.r.date||'9999-99-99')));
-  const open=items.filter(x=>!x.r.done);
+  // TÜV-Termine mit mehr als 14 Tagen Vorlauf bleiben gespeichert, werden hier aber ausgeblendet.
+  const open=items.filter(x=>!x.r.done&&!isBeyondTuvDisplayWindow(x.r,today));
   // Erledigte Termine bleiben vollständig gespeichert, werden aber in dieser Übersicht nicht angezeigt.
   if(appointmentFilter==='done') appointmentFilter='all';
   const filtered=open.filter(({r})=>{
@@ -1374,8 +1382,7 @@ function formVehicle(title){
   <label>Leistung (PS oder kW)</label><input id="f_power" value="${esc(v.power||'')}" placeholder="z. B. 150 PS oder 110 kW">
   <label>Hubraum (cm³)</label><input id="f_displacement" value="${esc(v.displacement||'')}" inputmode="decimal" placeholder="z. B. 1998">
   <label>Kraftstoffart</label><select id="f_fuelType"><option value="">Bitte auswählen</option>${['Benzin','Diesel','Elektro','Hybrid','Plug-in-Hybrid','Autogas (LPG)','Erdgas (CNG)','Wasserstoff','Sonstiges'].map(x=>`<option value="${x}" ${v.fuelType===x?'selected':''}>${x}</option>`).join('')}</select>
-  <label>Baujahr</label><input id="f_year" value="${esc(v.year)}" inputmode="numeric">
-  <label>Erstzulassung</label><input id="f_firstRegistration" type="date" value="${esc(firstRegistrationValue(v))}">
+  <label>Erstzulassung</label><input id="f_year" value="${esc(v.year||'')}" inputmode="numeric" placeholder="z. B. 2020">
   <label>KBA-Nummer (HSN / TSN)</label><input id="f_kba" value="${esc(v.kba||'')}" placeholder="z.B. 0603 / BQF">
   <label>FIN / VIN</label><input id="f_vin" value="${esc(v.vin)}">
   <label>Aktueller Kilometerstand</label><input id="f_km" value="${esc(v.km)}" inputmode="numeric">
@@ -1395,7 +1402,6 @@ async function saveVehicle(){
   v.displacement=document.getElementById('f_displacement').value.trim();
   v.fuelType=document.getElementById('f_fuelType').value;
   v.year=document.getElementById('f_year').value.trim();
-  v.firstRegistration=document.getElementById('f_firstRegistration').value;
   v.kba=document.getElementById('f_kba').value.trim();
   v.vin=document.getElementById('f_vin').value.trim();
   const previousKm=Number(v.km||0);
@@ -1716,7 +1722,7 @@ function downloadText(filename,text,mime){const blob=new Blob(['\ufeff',text],{t
 function vehicleReportRows(v){
   const rows=[['Bereich','Datum','Fahrzeug','Kennzeichen','Details','Kilometer','Zusatz']];
   const name=v.name||'Fahrzeug';
-  rows.push(['Fahrzeugdaten','',name,v.plate||'',`${vehicleType(v)} · ${v.model||''} · KBA ${v.kba||''} · FIN ${v.vin||''}`,v.km||'',`Baujahr ${v.year||''}; TÜV ${v.tuv||''}`]);
+  rows.push(['Fahrzeugdaten','',name,v.plate||'',`${vehicleType(v)} · ${v.model||''} · KBA ${v.kba||''} · FIN ${v.vin||''}`,v.km||'',`Erstzulassung ${v.year||''}; TÜV ${v.tuv||''}`]);
   // Serviceeinträge (inkl. Inspektionen) nach tatsächlichem Servicedatum sortieren.
   (v.repairs||[]).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).forEach(r=>{
     rows.push([r.type||'Service/Reparatur',r.date||'',name,v.plate||'',`${r.note||''}${r.workshop?' · Werkstatt: '+r.workshop:''}`,r.km||'','']);

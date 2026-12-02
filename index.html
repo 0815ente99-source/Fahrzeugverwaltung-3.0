@@ -97,6 +97,7 @@ button:active{transform:scale(.98)}
 .quick-actions-main{width:100%;margin:10px 0 12px;min-height:48px}
 .quick-action-overlay{position:fixed;inset:0;z-index:1002;background:#0008;display:flex;align-items:center;justify-content:center;padding:18px}
 .quick-action-overlay .panel{width:100%;max-width:420px}
+.vehicle-functions-grid .vehicle-edit-action{grid-column:1 / -1;width:100%;}
 .quick-grid button{min-height:58px;text-align:left;padding:10px 12px}
 .quick-grid button span{display:block;font-size:20px;margin-bottom:2px}
 .quick-grid button small{font-size:12px}
@@ -560,14 +561,14 @@ label{display:block;font-size:11px;font-weight:650;color:#59646d;margin-top:3px}
 <div id="vehicleActions" class="hidden quick-action-overlay" role="dialog" aria-modal="true" aria-labelledby="vehicleActionsTitle" onclick="if(event.target===this)hideVehicleActions()">
   <div class="panel">
     <div class="row"><h2 id="vehicleActionsTitle" style="margin:0">Fahrzeugfunktionen</h2><button class="secondary" onclick="hideVehicleActions()" aria-label="Schließen">✕</button></div>
-    <div class="actions" style="margin-top:12px">
-      <button class="secondary" onclick="hideVehicleActions();editVehicle()">✏️ Fahrzeugdaten bearbeiten</button>
+    <div class="actions vehicle-functions-grid" style="margin-top:12px">
       <button onclick="hideVehicleActions();addRepair()">🔧 Service</button>
       <button class="secondary" onclick="hideVehicleActions();addReminder()">🔔 Erinnerung</button>
       <button class="secondary" onclick="hideVehicleActions();addKmEntry()">📈 Kilometer</button>
-      <button class="secondary" onclick="hideVehicleActions();switchTabById('fuelTab')">⛽ Tank</button>
       <button class="secondary" onclick="hideVehicleActions();switchTabById('tiresTab')">🛞 Reifen</button>
+      <button class="secondary" onclick="hideVehicleActions();switchTabById('fuelTab')">⛽ Tank</button>
       <button class="secondary" onclick="hideVehicleActions();document.getElementById('galleryInput').click()">📷 Foto hinzufügen</button>
+      <button class="secondary vehicle-edit-action" onclick="hideVehicleActions();editVehicle()">✏️ Fahrzeugdaten bearbeiten</button>
     </div>
   </div>
 </div>
